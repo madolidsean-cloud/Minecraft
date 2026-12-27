@@ -1,1 +1,404 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111511">
+  <title>Blockform — Minecraft Sphere Planner</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111511;
+      --panel: #191f1a;
+      --panel-raised: #202820;
+      --border: #303a30;
+      --muted: #9aa69a;
+      --text: #f0f3ec;
+      --green: #b6f36b;
+      --green-dark: #25351b;
+      --orange: #e8a96b;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 70% -20%, #263424 0, transparent 42rem),
+        var(--bg);
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    .shell { width: min(1240px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #ffffff12;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-size: 15px; font-weight: 750; letter-spacing: -.03em; }
+    .brand-mark {
+      display: grid; place-items: center; width: 30px; height: 30px;
+      color: #172010; background: var(--green); border-radius: 8px; font-size: 17px;
+    }
+    .top-note { color: var(--muted); font-size: 12px; }
+    .intro { padding: 46px 0 29px; }
+    .eyebrow {
+      display: flex; align-items: center; gap: 8px; margin: 0 0 12px;
+      color: var(--green); font-size: 11px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase;
+    }
+    .eyebrow::before { width: 17px; height: 1px; content: ""; background: currentColor; }
+    h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.05; letter-spacing: -.055em; }
+    .intro p:last-child { max-width: 590px; margin: 13px 0 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(340px, .85fr); gap: 18px; align-items: start; padding-bottom: 50px; }
+    .panel { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); }
+    .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 18px 20px; border-bottom: 1px solid var(--border); }
+    .panel-heading h2 { margin: 0; font-size: 14px; font-weight: 720; letter-spacing: -.01em; }
+    .panel-kicker { color: var(--muted); font-size: 11px; }
+    .preview-wrap { position: relative; min-height: 370px; padding: 10px 12px 0; background-image: radial-gradient(#ffffff0c 1px, transparent 1px); background-size: 18px 18px; }
+    #sphere-preview { display: block; width: 100%; height: 365px; }
+    .preview-label {
+      position: absolute; bottom: 17px; left: 18px; display: flex; align-items: center; gap: 7px;
+      color: var(--muted); font-size: 11px;
+    }
+    .preview-label::before { width: 7px; height: 7px; content: ""; border-radius: 2px; background: var(--green); }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border); }
+    .stat { min-width: 0; padding: 17px 19px 19px; }
+    .stat + .stat { border-left: 1px solid var(--border); }
+    .stat-label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 11px; }
+    .stat-value { display: block; overflow: hidden; font-size: 21px; font-weight: 760; letter-spacing: -.04em; text-overflow: ellipsis; white-space: nowrap; }
+    .stat-unit { margin-left: 4px; color: var(--muted); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+    .controls { padding: 18px 20px 20px; border-bottom: 1px solid var(--border); }
+    .control-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 13px; }
+    .control-label { color: #dce3d8; font-size: 12px; font-weight: 650; }
+    .diameter-input {
+      width: 70px; padding: 7px 8px; color: var(--text); text-align: center;
+      background: var(--panel-raised); border: 1px solid var(--border); border-radius: 7px; outline: none;
+    }
+    .diameter-input:focus, button:focus-visible, input[type="range"]:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    input[type="range"] { width: 100%; accent-color: var(--green); cursor: pointer; }
+    .range-limits { display: flex; justify-content: space-between; margin-top: 3px; color: var(--muted); font-size: 10px; }
+    .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #111511; border: 1px solid var(--border); border-radius: 9px; }
+    .mode-button { padding: 8px 10px; color: var(--muted); background: transparent; border: 0; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 650; }
+    .mode-button[aria-pressed="true"] { color: var(--green); background: var(--green-dark); }
+    .mode-caption { margin: 9px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .guide-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 17px 20px 12px; }
+    .guide-head h2 { margin: 0; font-size: 14px; }
+    .small-button { padding: 7px 9px; color: #d5dfd1; background: transparent; border: 1px solid var(--border); border-radius: 7px; cursor: pointer; font-size: 11px; }
+    .small-button:hover { border-color: #687560; }
+    .guide-help { margin: 0; padding: 0 20px 13px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .layer-list { display: grid; gap: 5px; max-height: 258px; overflow-y: auto; padding: 0 12px 14px; scrollbar-color: #495346 transparent; scrollbar-width: thin; }
+    .layer-row {
+      display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px;
+      width: 100%; padding: 9px 10px; text-align: left; background: transparent;
+      border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+    }
+    .layer-row:hover { background: #ffffff08; }
+    .layer-row[aria-pressed="true"] { background: var(--green-dark); border-color: #52683b; }
+    .layer-name { color: #d8ded5; font-size: 12px; }
+    .layer-row[aria-pressed="true"] .layer-name { color: var(--green); font-weight: 700; }
+    .layer-count { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+    .layer-row[aria-pressed="true"] .layer-count { color: #d5edbd; }
+    .selected-layer { margin: 0 12px 13px; padding: 13px; background: #111511; border: 1px solid var(--border); border-radius: 9px; }
+    .selected-title { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 11px; font-size: 12px; font-weight: 700; }
+    .selected-title span:last-child { color: var(--green); font-variant-numeric: tabular-nums; }
+    .layer-map { max-height: 154px; overflow: auto; color: #c4d2b7; font: 10px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+    .map-legend { margin-top: 9px; color: var(--muted); font-size: 10px; }
+    .map-legend strong { color: var(--green); }
+    .status { min-height: 17px; margin: 0 13px 10px; color: var(--green); font-size: 11px; text-align: center; }
+    footer { padding: 0 0 28px; color: #778177; font-size: 11px; text-align: center; }
+    @media (max-width: 800px) {
+      .workspace { grid-template-columns: 1fr; }
+      .guide-panel { display: grid; grid-template-columns: 1fr 1fr; }
+      .guide-panel .panel-heading { grid-column: 1 / -1; }
+      .guide-controls { border-right: 1px solid var(--border); }
+      .guide-body { min-width: 0; }
+      .guide-head { padding-top: 18px; }
+    }
+    @media (max-width: 540px) {
+      .shell { width: min(100% - 24px, 440px); }
+      .topbar { height: 58px; }
+      .top-note { font-size: 10px; }
+      .intro { padding-top: 34px; }
+      .workspace { gap: 12px; }
+      .preview-wrap { min-height: 300px; }
+      #sphere-preview { height: 295px; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .stat { padding: 13px 14px; }
+      .stat:last-child { grid-column: 1 / -1; border-top: 1px solid var(--border); border-left: 0; }
+      .guide-panel { display: block; }
+      .guide-controls { border-right: 0; }
+      .guide-body { border-top: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">▦</span> BLOCKFORM</div>
+    <span class="top-note">A little more shape to your next build</span>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">Voxel build planner</p>
+      <h1 id="page-title">Plan your perfect sphere.</h1>
+      <p>Pick a diameter, then build it one layer at a time. Every count is calculated from the same voxel shape shown in the preview.</p>
+    </section>
+    <section class="workspace" aria-label="Sphere planner">
+      <div class="panel">
+        <div class="panel-heading">
+          <h2>Sphere preview</h2>
+          <span class="panel-kicker" id="preview-dimensions">13 × 13 × 13 blocks</span>
+        </div>
+        <div class="preview-wrap">
+          <canvas id="sphere-preview" role="img" aria-label="Isometric preview of a 13 block sphere"></canvas>
+          <span class="preview-label">Selected layer</span>
+        </div>
+        <div class="stats" aria-live="polite">
+          <div class="stat"><span class="stat-label">Blocks needed</span><strong class="stat-value" id="total-blocks">—</strong></div>
+          <div class="stat"><span class="stat-label">Horizontal layers</span><strong class="stat-value" id="total-layers">—</strong></div>
+          <div class="stat"><span class="stat-label">Selected layer</span><strong class="stat-value" id="selected-count">—</strong></div>
+        </div>
+      </div>
+      <div class="panel guide-panel">
+        <div class="panel-heading">
+          <h2>Build guide</h2>
+          <span class="panel-kicker">Blocks, counted for you</span>
+        </div>
+        <div class="guide-controls controls">
+          <div class="control-row">
+            <label class="control-label" for="diameter-number">Diameter</label>
+            <input class="diameter-input" id="diameter-number" type="number" min="4" max="32" step="1" value="13" inputmode="numeric">
+          </div>
+          <input id="diameter-range" type="range" min="4" max="32" step="1" value="13" aria-label="Sphere diameter in blocks">
+          <div class="range-limits"><span>4 blocks</span><span>32 blocks</span></div>
+          <div style="height: 20px"></div>
+          <div class="control-row"><span class="control-label">Build type</span></div>
+          <div class="mode-switch" role="group" aria-label="Sphere build type">
+            <button class="mode-button" type="button" data-mode="solid" aria-pressed="true">Solid</button>
+            <button class="mode-button" type="button" data-mode="shell" aria-pressed="false">Hollow shell</button>
+          </div>
+          <p class="mode-caption" id="mode-caption">Filled sphere. Counts every block inside the shape.</p>
+        </div>
+        <div class="guide-body">
+          <div class="guide-head">
+            <h2>Layer-by-layer</h2>
+            <button class="small-button" id="copy-guide" type="button">Copy guide</button>
+          </div>
+          <p class="guide-help">Start at the bottom and work upward. Select a layer to highlight it and see its block layout.</p>
+          <div class="layer-list" id="layer-list" aria-label="Block count for each horizontal layer"></div>
+          <div class="selected-layer" aria-live="polite">
+            <div class="selected-title"><span id="selected-title">Layer 1 · bottom</span><span id="selected-map-count">—</span></div>
+            <div class="layer-map" id="layer-map"></div>
+            <div class="map-legend"><strong>#</strong> = place a block &nbsp; · &nbsp; Each line is a row from back to front</div>
+          </div>
+          <p class="status" id="status-message" role="status"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="shell">Counts use a centered voxel sphere. The hollow shell keeps only blocks on its outer surface.</footer>
+  <script>
+    (() => {
+      const MIN_DIAMETER = 4;
+      const MAX_DIAMETER = 32;
+      const rangeInput = document.querySelector("#diameter-range");
+      const numberInput = document.querySelector("#diameter-number");
+      const layerList = document.querySelector("#layer-list");
+      const canvas = document.querySelector("#sphere-preview");
+      const context = canvas.getContext("2d");
+      const status = document.querySelector("#status-message");
+      const modeCaption = document.querySelector("#mode-caption");
+      const directions = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      let diameter = 13;
+      let mode = "solid";
+      let selectedIndex = 0;
+      let sphere = null;
+      let resizeObserver = null;
+      function key(x, y, z) {
+        return `${x},${y},${z}`;
+      }
+      function createSphere(size) {
+        const center = (size - 1) / 2;
+        const radius = size / 2;
+        const radiusSquared = radius * radius;
+        const voxels = [];
+        const layers = Array.from({ length: size }, (_, index) => ({ index, blocks: [] }));
+        for (let y = 0; y < size; y += 1) {
+          for (let z = 0; z < size; z += 1) {
+            for (let x = 0; x < size; x += 1) {
+              const dx = x - center;
+              const dy = y - center;
+              const dz = z - center;
+              if (dx * dx + dy * dy + dz * dz <= radiusSquared + 1e-9) {
+                const voxel = { x, y, z };
+                voxels.push(voxel);
+                layers[y].blocks.push(voxel);
+              }
+            }
+          }
+        }
+        const occupied = new Set(voxels.map(({ x, y, z }) => key(x, y, z)));
+        const surface = new Set();
+        for (const voxel of voxels) {
+          if (directions.some(([dx, dy, dz]) => !occupied.has(key(voxel.x + dx, voxel.y + dy, voxel.z + dz)))) {
+            surface.add(key(voxel.x, voxel.y, voxel.z));
+          }
+        }
+        return { voxels, layers, surface };
+      }
+      function blocksForLayer(layer) {
+        if (mode === "solid") return layer.blocks;
+        return layer.blocks.filter(({ x, y, z }) => sphere.surface.has(key(x, y, z)));
+      }
+      function layerCount(layer) {
+        return blocksForLayer(layer).length;
+      }
+      function updateSelectedLayer() {
+        const layer = sphere.layers[selectedIndex];
+        const blocks = blocksForLayer(layer);
+        const rows = [];
+        for (let z = diameter - 1; z >= 0; z -= 1) {
+          const row = [];
+          for (let x = 0; x < diameter; x += 1) {
+            const inLayer = layer.blocks.some((voxel) => voxel.x === x && voxel.z === z);
+            const isIncluded = inLayer && (mode === "solid" || sphere.surface.has(key(x, layer.index, z)));
+            row.push(isIncluded ? "#" : " ");
+          }
+          if (row.includes("#")) rows.push(row.join(""));
+        }
+        const position = selectedIndex === 0 ? "bottom" : selectedIndex === diameter - 1 ? "top" : "from bottom";
+        document.querySelector("#selected-title").textContent = `Layer ${selectedIndex + 1} · ${position}`;
+        document.querySelector("#selected-map-count").textContent = `${blocks.length} blocks`;
+        document.querySelector("#selected-count").innerHTML = `${blocks.length} <span class="stat-unit">blocks</span>`;
+        document.querySelector("#layer-map").textContent = rows.join("\n");
+        canvas.setAttribute("aria-label", `Isometric preview of a ${diameter} block ${mode === "solid" ? "solid" : "hollow"} sphere, with layer ${selectedIndex + 1} highlighted`);
+        layerList.querySelectorAll(".layer-row").forEach((button, index) => {
+          button.setAttribute("aria-pressed", String(index === selectedIndex));
+        });
+        drawSphere();
+      }
+      function updateLayerList() {
+        layerList.replaceChildren();
+        sphere.layers.forEach((layer, index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "layer-row";
+          button.setAttribute("aria-pressed", String(index === selectedIndex));
+          button.innerHTML = `<span class="layer-name">Layer ${index + 1}${index === 0 ? " · bottom" : index === diameter - 1 ? " · top" : ""}</span><span class="layer-count">${layerCount(layer)} blocks</span>`;
+          button.addEventListener("click", () => {
+            selectedIndex = index;
+            updateSelectedLayer();
+          });
+          layerList.append(button);
+        });
+      }
+      function drawSphere() {
+        const width = canvas.clientWidth;
+        const height = canvas.clientHeight;
+        if (!width || !height) return;
+        const pixelRatio = window.devicePixelRatio || 1;
+        canvas.width = Math.round(width * pixelRatio);
+        canvas.height = Math.round(height * pixelRatio);
+        context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        context.clearRect(0, 0, width, height);
+        const block = Math.min(15, (width - 32) / (diameter * 1.08), (height - 46) / (diameter * 1.42));
+        const halfHeight = block * 0.28;
+        const vertical = block * 0.82;
+        const center = (diameter - 1) / 2;
+        const originX = width / 2;
+        const originY = height * 0.55;
+        const ordered = [...sphere.voxels].sort((a, b) => (a.x + a.z - a.y) - (b.x + b.z - b.y));
+        for (const voxel of ordered) {
+          const px = originX + ((voxel.x - center) - (voxel.z - center)) * block * 0.5;
+          const py = originY + ((voxel.x - center) + (voxel.z - center)) * block * 0.28 - (voxel.y - center) * vertical;
+          const included = mode === "solid" || sphere.surface.has(key(voxel.x, voxel.y, voxel.z));
+          const highlighted = voxel.y === selectedIndex && included;
+          context.beginPath();
+          context.moveTo(px, py - halfHeight);
+          context.lineTo(px + block * 0.5, py);
+          context.lineTo(px, py + halfHeight);
+          context.lineTo(px - block * 0.5, py);
+          context.closePath();
+          context.fillStyle = highlighted ? "#b6f36b" : included ? "#809077" : "#596253";
+          context.globalAlpha = highlighted ? 1 : included ? 0.25 : 0.08;
+          context.fill();
+          if (highlighted) {
+            context.globalAlpha = 0.45;
+            context.strokeStyle = "#e3ffc4";
+            context.lineWidth = 0.7;
+            context.stroke();
+          }
+        }
+        context.globalAlpha = 1;
+      }
+      function render() {
+        sphere = createSphere(diameter);
+        selectedIndex = Math.min(selectedIndex, diameter - 1);
+        document.querySelector("#preview-dimensions").textContent = `${diameter} × ${diameter} × ${diameter} blocks`;
+        document.querySelector("#total-layers").innerHTML = `${diameter} <span class="stat-unit">layers</span>`;
+        document.querySelector("#total-blocks").innerHTML = `${sphere.voxels.reduce((total, voxel) => total + (mode === "solid" || sphere.surface.has(key(voxel.x, voxel.y, voxel.z)) ? 1 : 0), 0).toLocaleString()} <span class="stat-unit">blocks</span>`;
+        modeCaption.textContent = mode === "solid"
+          ? "Filled sphere. Counts every block inside the shape."
+          : "Hollow shell. Counts only blocks on the outside surface.";
+        updateLayerList();
+        updateSelectedLayer();
+      }
+      function setDiameter(value) {
+        if (!Number.isFinite(value)) return;
+        diameter = Math.max(MIN_DIAMETER, Math.min(MAX_DIAMETER, Math.round(value)));
+        rangeInput.value = String(diameter);
+        numberInput.value = String(diameter);
+        render();
+      }
+      rangeInput.addEventListener("input", () => setDiameter(Number(rangeInput.value)));
+      numberInput.addEventListener("change", () => setDiameter(Number(numberInput.value)));
+      numberInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          setDiameter(Number(numberInput.value));
+          numberInput.blur();
+        }
+      });
+      document.querySelectorAll(".mode-button").forEach((button) => {
+        button.addEventListener("click", () => {
+          mode = button.dataset.mode;
+          document.querySelectorAll(".mode-button").forEach((option) => {
+            option.setAttribute("aria-pressed", String(option === button));
+          });
+          render();
+        });
+      });
+      document.querySelector("#copy-guide").addEventListener("click", async () => {
+        const lines = [
+          `Minecraft sphere — ${diameter} × ${diameter} × ${diameter} blocks`,
+          `Build type: ${mode === "solid" ? "Solid" : "Hollow shell"}`,
+          `Total: ${document.querySelector("#total-blocks").textContent}`,
+          "Build from bottom to top:",
+          ...sphere.layers.map((layer, index) => `Layer ${index + 1}: ${layerCount(layer)} blocks`)
+        ];
+        try {
+          await navigator.clipboard.writeText(lines.join("\n"));
+          status.textContent = "Layer guide copied to clipboard.";
+        } catch {
+          status.textContent = "Clipboard access is unavailable in this browser.";
+        }
+      });
+      resizeObserver = new ResizeObserver(drawSphere);
+      resizeObserver.observe(canvas);
+      window.addEventListener("beforeunload", () => resizeObserver.disconnect(), { once: true });
+      document.querySelectorAll(".mode-button").forEach((button) => {
+        button.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            const target = document.querySelector(`.mode-button[data-mode="${button.dataset.mode === "solid" ? "shell" : "solid"}"]`);
+            target.focus();
+            target.click();
+          }
+        });
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
