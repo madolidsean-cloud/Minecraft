@@ -58,7 +58,9 @@
     .panel-heading h2 { margin: 0; font-size: 14px; font-weight: 720; letter-spacing: -.01em; }
     .panel-kicker { color: var(--muted); font-size: 11px; }
     .preview-wrap { position: relative; min-height: 370px; padding: 10px 12px 0; background-image: radial-gradient(#ffffff0c 1px, transparent 1px); background-size: 18px 18px; }
-    #sphere-preview { display: block; width: 100%; height: 365px; }
+    #sphere-preview { display: block; width: 100%; height: 365px; cursor: grab; touch-action: none; }
+    #sphere-preview:active { cursor: grabbing; }
+    #sphere-preview:focus-visible { outline: 2px solid var(--green); outline-offset: -3px; }
     .preview-label {
       position: absolute; bottom: 17px; left: 18px; display: flex; align-items: center; gap: 7px;
       color: var(--muted); font-size: 11px;
@@ -152,8 +154,8 @@
           <span class="panel-kicker" id="preview-dimensions">13 × 13 × 13 blocks</span>
         </div>
         <div class="preview-wrap">
-          <canvas id="sphere-preview" role="img" aria-label="Isometric preview of a 13 block sphere"></canvas>
-          <span class="preview-label">Selected layer</span>
+          <canvas id="sphere-preview" role="img" tabindex="0" aria-label="Interactive 3D preview of a 13 block sphere. Drag to rotate; use arrow keys to inspect it."></canvas>
+          <span class="preview-label">Selected layer · Drag to rotate</span>
         </div>
         <div class="stats" aria-live="polite">
           <div class="stat"><span class="stat-label">Blocks needed</span><strong class="stat-value" id="total-blocks">—</strong></div>
@@ -169,10 +171,10 @@
         <div class="guide-controls controls">
           <div class="control-row">
             <label class="control-label" for="diameter-number">Diameter</label>
-            <input class="diameter-input" id="diameter-number" type="number" min="4" max="32" step="1" value="13" inputmode="numeric">
+            <input class="diameter-input" id="diameter-number" type="number" min="4" max="64" step="1" value="13" inputmode="numeric">
           </div>
-          <input id="diameter-range" type="range" min="4" max="32" step="1" value="13" aria-label="Sphere diameter in blocks">
-          <div class="range-limits"><span>4 blocks</span><span>32 blocks</span></div>
+          <input id="diameter-range" type="range" min="4" max="64" step="1" value="13" aria-label="Sphere diameter in blocks">
+          <div class="range-limits"><span>4 blocks</span><span>64 blocks</span></div>
           <div style="height: 20px"></div>
           <div class="control-row"><span class="control-label">Build type</span></div>
           <div class="mode-switch" role="group" aria-label="Sphere build type">
@@ -202,7 +204,7 @@
   <script>
     (() => {
       const MIN_DIAMETER = 4;
-      const MAX_DIAMETER = 32;
+      const MAX_DIAMETER = 64;
       const rangeInput = document.querySelector("#diameter-range");
       const numberInput = document.querySelector("#diameter-number");
       const layerList = document.querySelector("#layer-list");
@@ -215,7 +217,22 @@
       let mode = "solid";
       let selectedIndex = 0;
       let sphere = null;
+      let renderFaces = [];
       let resizeObserver = null;
+      let yaw = -0.65;
+      let pitch = 0.52;
+      let dragging = false;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+      let drawPending = false;
+      const faceDefinitions = [
+        { normal: [1, 0, 0], shade: 0.78, corners: [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5]] },
+        { normal: [-1, 0, 0], shade: 0.58, corners: [[-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5], [-0.5, -0.5, -0.5]] },
+        { normal: [0, 1, 0], shade: 1, corners: [[-0.5, 0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]] },
+        { normal: [0, -1, 0], shade: 0.48, corners: [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, -0.5]] },
+        { normal: [0, 0, 1], shade: 0.86, corners: [[-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5]] },
+        { normal: [0, 0, -1], shade: 0.65, corners: [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5], [-0.5, -0.5, -0.5]] }
+      ];
       function key(x, y, z) {
         return `${x},${y},${z}`;
       }
@@ -246,7 +263,7 @@
             surface.add(key(voxel.x, voxel.y, voxel.z));
           }
         }
-        return { voxels, layers, surface };
+        return { voxels, layers, surface, occupied };
       }
       function blocksForLayer(layer) {
         if (mode === "solid") return layer.blocks;
@@ -258,11 +275,12 @@
       function updateSelectedLayer() {
         const layer = sphere.layers[selectedIndex];
         const blocks = blocksForLayer(layer);
+        const layerCoordinates = new Set(layer.blocks.map(({ x, z }) => `${x},${z}`));
         const rows = [];
         for (let z = diameter - 1; z >= 0; z -= 1) {
           const row = [];
           for (let x = 0; x < diameter; x += 1) {
-            const inLayer = layer.blocks.some((voxel) => voxel.x === x && voxel.z === z);
+            const inLayer = layerCoordinates.has(`${x},${z}`);
             const isIncluded = inLayer && (mode === "solid" || sphere.surface.has(key(x, layer.index, z)));
             row.push(isIncluded ? "#" : " ");
           }
@@ -273,7 +291,7 @@
         document.querySelector("#selected-map-count").textContent = `${blocks.length} blocks`;
         document.querySelector("#selected-count").innerHTML = `${blocks.length} <span class="stat-unit">blocks</span>`;
         document.querySelector("#layer-map").textContent = rows.join("\n");
-        canvas.setAttribute("aria-label", `Isometric preview of a ${diameter} block ${mode === "solid" ? "solid" : "hollow"} sphere, with layer ${selectedIndex + 1} highlighted`);
+        canvas.setAttribute("aria-label", `Interactive 3D preview of a ${diameter} block ${mode === "solid" ? "solid" : "hollow"} sphere, with layer ${selectedIndex + 1} highlighted. Drag to rotate; use arrow keys to inspect it.`);
         layerList.querySelectorAll(".layer-row").forEach((button, index) => {
           button.setAttribute("aria-pressed", String(index === selectedIndex));
         });
@@ -294,6 +312,31 @@
           layerList.append(button);
         });
       }
+      function buildRenderFaces() {
+        const included = mode === "solid" ? sphere.occupied : sphere.surface;
+        const faces = [];
+        for (const voxel of sphere.voxels) {
+          const voxelKey = key(voxel.x, voxel.y, voxel.z);
+          if (!included.has(voxelKey)) continue;
+          for (const face of faceDefinitions) {
+            const [dx, dy, dz] = face.normal;
+            if (included.has(key(voxel.x + dx, voxel.y + dy, voxel.z + dz))) continue;
+            faces.push({
+              x: voxel.x,
+              y: voxel.y,
+              z: voxel.z,
+              normal: face.normal,
+              shade: face.shade,
+              corners: face.corners
+            });
+          }
+        }
+        renderFaces = faces;
+      }
+      function faceColor(highlighted, shade) {
+        const [red, green, blue] = highlighted ? [182, 243, 107] : [139, 155, 128];
+        return `rgb(${Math.round(red * shade)} ${Math.round(green * shade)} ${Math.round(blue * shade)})`;
+      }
       function drawSphere() {
         const width = canvas.clientWidth;
         const height = canvas.clientHeight;
@@ -303,39 +346,66 @@
         canvas.height = Math.round(height * pixelRatio);
         context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
         context.clearRect(0, 0, width, height);
-        const block = Math.min(15, (width - 32) / (diameter * 1.08), (height - 46) / (diameter * 1.42));
-        const halfHeight = block * 0.28;
-        const vertical = block * 0.82;
         const center = (diameter - 1) / 2;
+        const scale = Math.max(1, Math.min(18, (width - 40) / (diameter * 1.7), (height - 54) / (diameter * 1.7)));
         const originX = width / 2;
-        const originY = height * 0.55;
-        const ordered = [...sphere.voxels].sort((a, b) => (a.x + a.z - a.y) - (b.x + b.z - b.y));
-        for (const voxel of ordered) {
-          const px = originX + ((voxel.x - center) - (voxel.z - center)) * block * 0.5;
-          const py = originY + ((voxel.x - center) + (voxel.z - center)) * block * 0.28 - (voxel.y - center) * vertical;
-          const included = mode === "solid" || sphere.surface.has(key(voxel.x, voxel.y, voxel.z));
-          const highlighted = voxel.y === selectedIndex && included;
+        const originY = height * 0.52;
+        const cosYaw = Math.cos(yaw);
+        const sinYaw = Math.sin(yaw);
+        const cosPitch = Math.cos(pitch);
+        const sinPitch = Math.sin(pitch);
+        const transform = (x, y, z) => {
+          const rotatedX = x * cosYaw - z * sinYaw;
+          const rotatedZ = x * sinYaw + z * cosYaw;
+          return {
+            x: rotatedX,
+            y: y * cosPitch - rotatedZ * sinPitch,
+            z: y * sinPitch + rotatedZ * cosPitch
+          };
+        };
+        const visibleFaces = [];
+        for (const face of renderFaces) {
+          const [nx, ny, nz] = face.normal;
+          if (transform(nx, ny, nz).z <= 0) continue;
+          const points = face.corners.map(([cx, cy, cz]) => transform(face.x + cx - center, face.y + cy - center, face.z + cz - center));
+          visibleFaces.push({
+            face,
+            points,
+            depth: points.reduce((total, point) => total + point.z, 0) / points.length
+          });
+        }
+        visibleFaces.sort((a, b) => a.depth - b.depth);
+        for (const { face, points } of visibleFaces) {
+          const highlighted = face.y === selectedIndex;
           context.beginPath();
-          context.moveTo(px, py - halfHeight);
-          context.lineTo(px + block * 0.5, py);
-          context.lineTo(px, py + halfHeight);
-          context.lineTo(px - block * 0.5, py);
+          points.forEach((point, index) => {
+            const px = originX + point.x * scale;
+            const py = originY - point.y * scale;
+            if (index === 0) context.moveTo(px, py);
+            else context.lineTo(px, py);
+          });
           context.closePath();
-          context.fillStyle = highlighted ? "#b6f36b" : included ? "#809077" : "#596253";
-          context.globalAlpha = highlighted ? 1 : included ? 0.25 : 0.08;
+          context.fillStyle = faceColor(highlighted, face.shade);
+          context.globalAlpha = 1;
           context.fill();
-          if (highlighted) {
-            context.globalAlpha = 0.45;
-            context.strokeStyle = "#e3ffc4";
-            context.lineWidth = 0.7;
-            context.stroke();
-          }
+          context.strokeStyle = highlighted ? "#e3ffc4" : "#222a20";
+          context.lineWidth = Math.max(0.35, scale * 0.035);
+          context.stroke();
         }
         context.globalAlpha = 1;
+      }
+      function requestDraw() {
+        if (drawPending) return;
+        drawPending = true;
+        window.requestAnimationFrame(() => {
+          drawPending = false;
+          drawSphere();
+        });
       }
       function render() {
         sphere = createSphere(diameter);
         selectedIndex = Math.min(selectedIndex, diameter - 1);
+        buildRenderFaces();
         document.querySelector("#preview-dimensions").textContent = `${diameter} × ${diameter} × ${diameter} blocks`;
         document.querySelector("#total-layers").innerHTML = `${diameter} <span class="stat-unit">layers</span>`;
         document.querySelector("#total-blocks").innerHTML = `${sphere.voxels.reduce((total, voxel) => total + (mode === "solid" || sphere.surface.has(key(voxel.x, voxel.y, voxel.z)) ? 1 : 0), 0).toLocaleString()} <span class="stat-unit">blocks</span>`;
@@ -368,6 +438,34 @@
           });
           render();
         });
+      });
+      canvas.addEventListener("pointerdown", (event) => {
+        dragging = true;
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+        canvas.setPointerCapture(event.pointerId);
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!dragging) return;
+        yaw += (event.clientX - lastPointerX) * 0.01;
+        pitch = Math.max(-1.25, Math.min(1.25, pitch + (event.clientY - lastPointerY) * 0.01));
+        lastPointerX = event.clientX;
+        lastPointerY = event.clientY;
+        requestDraw();
+      });
+      canvas.addEventListener("pointerup", () => { dragging = false; });
+      canvas.addEventListener("pointercancel", () => { dragging = false; });
+      canvas.addEventListener("keydown", (event) => {
+        const rotationStep = 0.12;
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          yaw += event.key === "ArrowLeft" ? -rotationStep : rotationStep;
+        } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          pitch = Math.max(-1.25, Math.min(1.25, pitch + (event.key === "ArrowUp" ? -rotationStep : rotationStep)));
+        } else {
+          return;
+        }
+        event.preventDefault();
+        drawSphere();
       });
       document.querySelector("#copy-guide").addEventListener("click", async () => {
         const lines = [
